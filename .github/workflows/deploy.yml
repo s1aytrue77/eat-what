@@ -1,0 +1,109 @@
+# 持續部署（CD）：合併到 main 之後自動跑完整條流程
+#   1. 測試
+#   2. 建 Docker 映像檔，推到 Artifact Registry（標上 commit 版號）
+#   3. 部署到 staging（測試環境），打 /healthz 確認活著
+#   4. 等組員在 GitHub 按「核准」，再部署到 production（正式環境）
+#
+# 第一次使用前，要先照 docs/tutorial.md 第 5 章設定 GitHub 的 Secrets 和 Variables。
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # 也可以在 GitHub 網頁上手動觸發
+
+env:
+  PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  REGION: ${{ vars.GCP_REGION }}
+  IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/eat-what/app:${{ github.sha }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: python -m pytest -v
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 登入 GCP
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: 讓 Docker 可以推到 Artifact Registry
+        run: gcloud auth configure-docker ${REGION}-docker.pkg.dev --quiet
+
+      - name: 建置並推送映像檔
+        run: |
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+
+  deploy-staging:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: 部署到 staging
+        run: |
+          gcloud run deploy eat-what-staging \
+            --image "$IMAGE" \
+            --region "$REGION" \
+            --allow-unauthenticated \
+            --memory 256Mi \
+            --min-instances 0 \
+            --max-instances 2 \
+            --set-env-vars "APP_ENV=staging,APP_VERSION=${GITHUB_SHA::7}"
+
+      - name: 冒煙測試（確認服務活著、版本正確）
+        run: |
+          URL=$(gcloud run services describe eat-what-staging --region "$REGION" --format 'value(status.url)')
+          echo "staging 網址：$URL"
+          curl --fail --silent "$URL/healthz" | tee health.json
+          grep -q "${GITHUB_SHA::7}" health.json
+
+  deploy-production:
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    # 在 GitHub 的 Settings → Environments → production 設定「Required reviewers」，
+    # 這一步就會停下來，等組員按核准才繼續
+    environment: production
+    steps:
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: 部署到 production
+        run: |
+          gcloud run deploy eat-what \
+            --image "$IMAGE" \
+            --region "$REGION" \
+            --allow-unauthenticated \
+            --memory 256Mi \
+            --min-instances 0 \
+            --max-instances 5 \
+            --set-env-vars "APP_ENV=production,APP_VERSION=${GITHUB_SHA::7}"
+
+      - name: 冒煙測試
+        run: |
+          URL=$(gcloud run services describe eat-what --region "$REGION" --format 'value(status.url)')
+          echo "正式網址：$URL"
+          curl --fail --silent "$URL/healthz"

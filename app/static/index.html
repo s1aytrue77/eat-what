@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>今天吃什麼</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>今天吃什麼</h1>
+    <span id="env-badge" class="env-badge" hidden></span>
+  </header>
+
+  <main>
+    <section class="card" aria-labelledby="filter-title">
+      <h2 id="filter-title">想吃什麼？</h2>
+      <div id="category-chips" class="chips" role="group" aria-label="料理分類"></div>
+      <div class="row">
+        <label>走路
+          <select id="max-walk">
+            <option value="">不限</option>
+            <option value="5">5 分鐘內</option>
+            <option value="10" selected>10 分鐘內</option>
+            <option value="15">15 分鐘內</option>
+          </select>
+        </label>
+        <label>預算
+          <select id="max-price"></select>
+        </label>
+      </div>
+      <label class="check">
+        <input type="checkbox" id="skip-recent" checked>
+        排除最近 3 天吃過的店
+      </label>
+      <label class="check">
+        <input type="checkbox" id="skip-chain">
+        排除連鎖店
+      </label>
+      <p id="candidate-count" class="muted"></p>
+    </section>
+
+    <section class="card wheel-card">
+      <div class="wheel-wrap">
+        <div class="pointer" aria-hidden="true"></div>
+        <canvas id="wheel" width="600" height="600" aria-label="抽籤轉盤"></canvas>
+      </div>
+      <button id="spin" class="primary">轉！</button>
+      <p id="error" class="error" role="alert"></p>
+    </section>
+
+    <section id="result" class="card result" hidden aria-live="polite">
+      <p class="muted">今天就吃</p>
+      <h2 id="result-name"></h2>
+      <p id="result-meta" class="meta"></p>
+      <p id="result-note"></p>
+      <div class="row">
+        <a id="result-map" class="button" target="_blank" rel="noopener">開地圖</a>
+        <button id="accept" class="primary">就吃這家</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>最近吃過</h2>
+      <ul id="history" class="list"></ul>
+    </section>
+
+    <section class="card">
+      <h2>大家最常抽到</h2>
+      <ol id="ranking" class="list"></ol>
+    </section>
+
+    <section class="card">
+      <h2>緯育周邊美食清單</h2>
+      <div id="all-list"></div>
+    </section>
+  </main>
+
+  <footer class="muted">
+    想新增或回報收掉的店？填寫班上的 Google 表單，或到 GitHub 發 Pull Request。
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

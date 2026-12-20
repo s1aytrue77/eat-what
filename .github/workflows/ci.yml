@@ -1,0 +1,31 @@
+# 持續整合（CI）：發 Pull Request 或推到 main 以外的分支時，自動檢查程式碼和跑測試。
+# 測試沒過，PR 上會出現紅色叉叉，不應該合併。
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: 安裝套件
+        run: pip install -r requirements-dev.txt
+
+      - name: 檢查程式碼風格（ruff）
+        run: ruff check .
+
+      - name: 跑測試（含檢查 restaurants.csv 格式）
+        run: python -m pytest -v
+
+      - name: 確認 Docker 映像檔建得起來
+        run: docker build -t eat-what:ci .

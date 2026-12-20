@@ -1,0 +1,14 @@
+id,name,category,price_level,walk_minutes,chain,address,map_url,note,active
+demo-001,範例便當店,便當自助餐,1,3,false,（範例資料，請換成真的店家）,,排骨便當,true
+demo-002,範例自助餐,便當自助餐,1,5,false,（範例資料）,,菜色多可自己夾,true
+demo-003,範例滷肉飯,飯類,1,4,false,（範例資料）,,,true
+demo-004,範例牛肉麵,麵食,2,6,false,（範例資料）,,湯頭濃,true
+demo-005,範例乾麵店,麵食,1,2,false,（範例資料）,,出餐快,true
+demo-006,範例水餃,小吃,1,5,true,（範例資料）,,,true
+demo-007,範例拉麵,日式,2,8,false,（範例資料）,,中午要排隊,true
+demo-008,範例丼飯,日式,2,7,false,（範例資料）,,,true
+demo-009,範例韓式拌飯,韓式,2,9,false,（範例資料）,,,true
+demo-010,範例漢堡,美式速食,2,10,true,（範例資料）,,,true
+demo-011,範例早午餐,早午餐,2,6,false,（範例資料）,,假日人多,true
+demo-012,範例小火鍋,火鍋,3,12,false,（範例資料）,,適合下雨天,true
+demo-013,範例已收掉的店,其他,1,5,false,（範例資料）,,示範 active=false 不會出現,false
