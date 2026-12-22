@@ -3,15 +3,20 @@
 本機執行：python -m pytest
 """
 
+from pathlib import Path
+
 import pytest
 
 from app import create_app
 from app.data import DataError, load_restaurants
 
+# 測試用固定的範例資料，真正的清單改來改去也不會讓測試壞掉
+SAMPLE_CSV = Path(__file__).parent / "fixtures" / "sample_restaurants.csv"
+
 
 @pytest.fixture
 def client():
-    return create_app().test_client()
+    return create_app(SAMPLE_CSV).test_client()
 
 
 def test_healthz(client):

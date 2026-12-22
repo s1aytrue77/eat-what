@@ -7,10 +7,10 @@
 # 第一次使用前，要先照 docs/tutorial.md 第 5 章設定 GitHub 的 Secrets 和 Variables。
 name: Deploy
 
+# 正式網站已改用 GitHub Pages（pages.yml）。
+# 這個 GCP 版本保留給想練習雲端部署的人，只會手動觸發，平常不會跑。
 on:
-  push:
-    branches: [main]
-  workflow_dispatch: # 也可以在 GitHub 網頁上手動觸發
+  workflow_dispatch: # 在 GitHub 網頁 Actions → Deploy → Run workflow
 
 env:
   PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}

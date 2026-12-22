@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>今天吃什麼</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="top">
@@ -66,7 +66,7 @@
     </section>
 
     <section class="card">
-      <h2>大家最常抽到</h2>
+      <h2>我最常吃</h2>
       <ol id="ranking" class="list"></ol>
     </section>
 
@@ -77,9 +77,10 @@
   </main>
 
   <footer class="muted">
-    想新增或回報收掉的店？填寫班上的 Google 表單，或到 GitHub 發 Pull Request。
+    想新增或回報收掉的店？<a href="https://docs.google.com/forms/d/e/1FAIpQLSfHotzMQi_JEmhDRVU_wsGHTRLSTXJezzxcuZ9-nm_x4kmvwg/viewform" target="_blank" rel="noopener">填這份 Google 表單</a>，隔天就會出現在轉盤上。
+    <br><span id="updated-at"></span>
   </footer>
 
-  <script src="/static/app.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

@@ -1,13 +1,17 @@
 // 「今天吃什麼」前端：篩選、轉盤、紀錄。
+// 這是純靜態網站：店家清單從 restaurants.json 讀進來，篩選和抽籤都在瀏覽器裡做，
+// 所以放在 GitHub Pages 就能跑，不需要伺服器。
 // 「最近吃過」存在使用者自己的瀏覽器（localStorage），不用登入、也不用資料庫。
 
 const HISTORY_KEY = "eatwhat-history";
 const RECENT_EXCLUDE_DAYS = 3; // 幾天內吃過的店不抽
 const RECENT_CATEGORY_DAYS = 7; // 幾天內吃過的分類機率降低
+const RECENT_CATEGORY_WEIGHT = 0.3; // 最近吃過的分類，抽中機率剩三成（跟 app/draw.py 一樣）
 const WHEEL_MAX_SLICES = 16; // 轉盤最多畫幾格，太多字會擠在一起
 const COLORS = ["#f6c7b0", "#fbe2b8", "#cfe5c4", "#c8dff0", "#e7d3ef", "#f7d0d9", "#d8e8e0", "#f3dcc4"];
 
 const state = {
+  restaurants: [],
   categories: [],
   selected: new Set(),
   wheelItems: [],
@@ -59,20 +63,32 @@ function currentFilters() {
   };
 }
 
-function queryString(filters) {
-  const params = new URLSearchParams();
-  filters.categories.forEach((c) => params.append("category", c));
-  if (filters.max_walk) params.set("max_walk", filters.max_walk);
-  if (filters.max_price) params.set("max_price", filters.max_price);
-  if (filters.exclude_chain) params.set("exclude_chain", "1");
-  return params.toString();
+function filterRestaurants(f) {
+  const cats = new Set(f.categories);
+  const excluded = new Set(f.exclude_ids);
+  const maxWalk = f.max_walk ? Number(f.max_walk) : null;
+  const maxPrice = f.max_price ? Number(f.max_price) : null;
+  return state.restaurants.filter(
+    (r) =>
+      (cats.size === 0 || cats.has(r.category)) &&
+      (maxWalk === null || r.walk_minutes <= maxWalk) &&
+      (maxPrice === null || r.price_level <= maxPrice) &&
+      !excluded.has(r.id) &&
+      !(f.exclude_chain && r.chain),
+  );
 }
 
-async function api(path, options) {
-  const res = await fetch(path, options);
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "伺服器出了點問題，稍後再試");
-  return data;
+// 最近吃過的分類機率降低，但不會完全排除，避免一直抽到同一類
+function drawOne(candidates, recentCats) {
+  if (candidates.length === 0) return null;
+  const recent = new Set(recentCats);
+  const weights = candidates.map((r) => (recent.has(r.category) ? RECENT_CATEGORY_WEIGHT : 1));
+  let x = Math.random() * weights.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < candidates.length; i++) {
+    x -= weights[i];
+    if (x < 0) return candidates[i];
+  }
+  return candidates[candidates.length - 1];
 }
 
 // ---------- 畫面：分類按鈕 ----------
@@ -198,7 +214,7 @@ function spinTo(index) {
 // ---------- 畫面：結果、紀錄、排行、清單 ----------
 function mapLink(r) {
   if (r.map_url) return r.map_url;
-  const q = encodeURIComponent(`${r.name} ${r.address}`.trim());
+  const q = encodeURIComponent(`${r.name} ${r.address || "桃園市中壢區"}`);
   return `https://www.google.com/maps/search/?api=1&query=${q}`;
 }
 
@@ -225,24 +241,25 @@ function renderHistory() {
   });
 }
 
-async function renderRanking() {
+function renderRanking() {
   const list = $("ranking");
-  try {
-    const { top } = await api("/api/stats");
-    list.innerHTML = top.length ? "" : "<li class='muted'>還沒有人抽過</li>";
-    top.forEach((t) => {
-      const li = document.createElement("li");
-      li.textContent = `${t.name}（${t.category}）抽中 ${t.draws} 次`;
-      list.appendChild(li);
-    });
-  } catch {
-    list.innerHTML = "<li class='muted'>暫時讀不到排行</li>";
-  }
+  const counts = {};
+  loadHistory().forEach((h) => {
+    const key = `${h.name}（${h.category}）`;
+    counts[key] = (counts[key] || 0) + 1;
+  });
+  const top = Object.entries(counts).sort((x, y) => y[1] - x[1]).slice(0, 5);
+  list.innerHTML = top.length ? "" : "<li class='muted'>還沒有紀錄</li>";
+  top.forEach(([label, n]) => {
+    const li = document.createElement("li");
+    li.textContent = `${label} ${n} 次`;
+    list.appendChild(li);
+  });
 }
 
-async function renderAllList() {
+function renderAllList() {
   const box = $("all-list");
-  const { restaurants } = await api("/api/restaurants");
+  const restaurants = state.restaurants;
   box.innerHTML = "";
   const groups = {};
   restaurants.forEach((r) => (groups[r.category] ||= []).push(r));
@@ -270,19 +287,12 @@ async function renderAllList() {
 }
 
 // ---------- 流程 ----------
-async function refreshCandidates() {
-  const filters = currentFilters();
+function refreshCandidates() {
+  const candidates = filterRestaurants(currentFilters());
+  state.wheelItems = pickWheelItems(candidates, null);
+  $("candidate-count").textContent = `符合條件的有 ${candidates.length} 家`;
   $("error").textContent = "";
-  try {
-    const { restaurants } = await api(`/api/restaurants?${queryString(filters)}`);
-    const excluded = new Set(filters.exclude_ids);
-    const candidates = restaurants.filter((r) => !excluded.has(r.id));
-    state.wheelItems = pickWheelItems(candidates, null);
-    $("candidate-count").textContent = `符合條件的有 ${candidates.length} 家`;
-    drawWheel();
-  } catch (e) {
-    $("error").textContent = e.message;
-  }
+  drawWheel();
 }
 
 async function spin() {
@@ -291,16 +301,14 @@ async function spin() {
   $("spin").disabled = true;
   $("error").textContent = "";
   try {
-    const { restaurant, candidates } = await api("/api/draw", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(currentFilters()),
-    });
+    const filters = currentFilters();
+    const candidates = filterRestaurants(filters);
+    const restaurant = drawOne(candidates, filters.recent_categories);
+    if (!restaurant) throw new Error("沒有符合條件的餐廳，放寬一下條件再抽一次");
     state.wheelItems = pickWheelItems(candidates, restaurant);
     const index = state.wheelItems.findIndex((c) => c.id === restaurant.id);
     await spinTo(index);
     showResult(restaurant);
-    renderRanking();
   } catch (e) {
     $("error").textContent = e.message;
   } finally {
@@ -318,12 +326,16 @@ function accept() {
   $("accept").disabled = true;
   $("accept").textContent = "已記錄";
   renderHistory();
+  renderRanking();
   refreshCandidates();
 }
 
 async function init() {
   try {
-    const data = await api("/api/categories");
+    const res = await fetch("restaurants.json", { cache: "no-cache" });
+    if (!res.ok) throw new Error();
+    const data = await res.json();
+    state.restaurants = data.restaurants;
     state.categories = data.categories;
     const price = $("max-price");
     price.innerHTML = "<option value=''>不限</option>";
@@ -333,13 +345,9 @@ async function init() {
       opt.textContent = p.label;
       price.appendChild(opt);
     });
-    if (data.environment !== "production") {
-      const badge = $("env-badge");
-      badge.hidden = false;
-      badge.textContent = data.environment;
-    }
-  } catch (e) {
-    $("error").textContent = e.message;
+    if (data.updated_at) $("updated-at").textContent = `店家清單更新於 ${data.updated_at}，共 ${data.restaurants.length} 家`;
+  } catch {
+    $("error").textContent = "讀不到店家清單，重新整理一下再試試";
   }
   renderChips();
   renderHistory();

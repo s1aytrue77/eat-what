@@ -1,0 +1,83 @@
+# 正式網站：GitHub Pages（免費、不會過期）
+#
+# 什麼時候會跑：
+#   - 每天早上 5 點（台灣時間）自動跑一次：從 Google 試算表抓最新店家，更新網站
+#   - 有人推程式到 main
+#   - 在 GitHub 網頁 Actions → 「更新網站」→ Run workflow 手動跑（想馬上更新時用）
+#
+# 第一次設定（交接文件「一次性設定」有圖文步驟）：
+#   1. Settings → Pages → Source 選「GitHub Actions」
+#   2. Settings → Secrets and variables → Actions → Variables 新增 SHEET_CSV_URL
+#      （試算表「發布到網路」的 CSV 連結）
+#   3. Settings → Actions → General → Workflow permissions 選「Read and write」
+name: 更新網站
+
+on:
+  schedule:
+    - cron: "0 21 * * *" # UTC 21:00 = 台灣 05:00
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write # 把同步後的店家清單存回 repo
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: 安裝套件
+        run: pip install -r requirements-dev.txt
+
+      - name: 從 Google 試算表同步店家
+        if: vars.SHEET_CSV_URL != ''
+        env:
+          SHEET_CSV_URL: ${{ vars.SHEET_CSV_URL }}
+        run: python scripts/sync_sheet.py
+
+      - name: 檢查程式和資料（有錯就停，不會把壞掉的資料放上網站）
+        run: |
+          ruff check .
+          python -m pytest -q
+
+      - name: 店家有變動就存回 repo（留下修改紀錄）
+        run: |
+          if ! git diff --quiet data/restaurants.csv; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data/restaurants.csv
+            git commit -m "自動同步：從 Google 試算表更新店家清單"
+            git push
+          else
+            echo "店家沒有變動"
+          fi
+
+      - name: 產生網站
+        run: python scripts/build_site.py
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

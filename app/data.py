@@ -6,7 +6,7 @@
 """
 
 import csv
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 # 允許的料理分類。要新增分類，改這裡再同步改 Google 表單的選項。
@@ -131,3 +131,23 @@ def load_restaurants(path=DEFAULT_CSV):
             if active == "true":
                 restaurants.append(restaurant)
     return restaurants
+
+
+def site_payload(restaurants, updated_at=None):
+    """網頁需要的全部資料（restaurants.json）。
+
+    網站是純靜態的：篩選和抽籤都在瀏覽器裡做，
+    所以把分類、價位和所有營業中的店一次給前端。
+    """
+    counts = {c: 0 for c in CATEGORIES}
+    for r in restaurants:
+        counts[r.category] += 1
+    return {
+        "updated_at": updated_at,
+        "categories": [{"name": c, "count": counts[c]} for c in CATEGORIES],
+        "price_levels": [{"level": k, "label": v} for k, v in PRICE_LABELS.items()],
+        "restaurants": [
+            r.to_dict()
+            for r in sorted(restaurants, key=lambda r: (CATEGORIES.index(r.category), r.walk_minutes))
+        ],
+    }

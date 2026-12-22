@@ -16,11 +16,13 @@
 import csv
 import re
 import sys
+from difflib import SequenceMatcher
+from itertools import combinations
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.data import CATEGORIES, REQUIRED_COLUMNS  # noqa: E402
+from app.data import CATEGORIES, REQUIRED_COLUMNS
 
 TARGET = Path(__file__).resolve().parent.parent / "data" / "restaurants.csv"
 
@@ -68,6 +70,19 @@ def convert(row):
     return out
 
 
+# 兩個店名相似度超過這個值（0–1），就提醒可能是同一家打錯字
+SIMILAR_THRESHOLD = 0.75
+
+
+def find_similar_names(names):
+    """找出很像但不完全一樣的店名，例如「八方雲集」和「八方雲吉」。"""
+    pairs = []
+    for a, b in combinations(sorted(set(names)), 2):
+        if SequenceMatcher(None, normalize_name(a), normalize_name(b)).ratio() >= SIMILAR_THRESHOLD:
+            pairs.append((a, b))
+    return pairs
+
+
 def next_id(existing_ids):
     numbers = [int(m.group(1)) for i in existing_ids if (m := re.fullmatch(r"r-(\d+)", i))]
     return f"r-{(max(numbers) if numbers else 0) + 1:03d}"
@@ -79,7 +94,8 @@ def main(form_csv):
     by_name = {normalize_name(r["name"]): r for r in current}
 
     with open(form_csv, encoding="utf-8-sig", newline="") as f:
-        responses = list(csv.DictReader(f))
+        # 題目前後多打的空白不影響對應
+        responses = [{(k or "").strip(): v for k, v in row.items()} for row in csv.DictReader(f)]
 
     added, updated, skipped = 0, 0, []
     for line_no, row in enumerate(responses, start=2):  # 表單回覆依時間排序，後面的蓋過前面的
@@ -110,6 +126,12 @@ def main(form_csv):
         print("以下回覆有問題，已跳過，請手動確認：")
         for s in skipped:
             print("  -", s)
+
+    similar = find_similar_names(r["name"] for r in by_name.values())
+    if similar:
+        print("以下店名很像，可能是同一家打錯字（確認後在 data/restaurants.csv 刪掉錯的那筆）：")
+        for a, b in similar:
+            print(f"  - {a} ／ {b}")
 
 
 if __name__ == "__main__":

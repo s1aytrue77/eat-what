@@ -15,7 +15,7 @@ import time
 
 from flask import Flask, Response, g, jsonify, request, send_from_directory
 
-from .data import CATEGORIES, PRICE_LABELS, load_restaurants
+from .data import CATEGORIES, PRICE_LABELS, load_restaurants, site_payload
 from .draw import draw_one, filter_restaurants
 from .metrics import Metrics
 
@@ -30,7 +30,7 @@ def _int_or_none(value):
 
 
 def create_app(csv_path=None):
-    app = Flask(__name__, static_folder="static", static_url_path="/static")
+    app = Flask(__name__, static_folder="static", static_url_path="")
     app.json.ensure_ascii = False  # 讓 JSON 直接顯示中文
 
     restaurants = load_restaurants(csv_path) if csv_path else load_restaurants()
@@ -57,6 +57,11 @@ def create_app(csv_path=None):
     @app.get("/")
     def index():
         return send_from_directory(app.static_folder, "index.html")
+
+    @app.get("/restaurants.json")
+    def restaurants_json():
+        # 跟 GitHub Pages 上的 restaurants.json 同一個格式（scripts/build_site.py 產生）
+        return jsonify(site_payload(restaurants, updated_at="本機測試"))
 
     # ---------- API ----------
     @app.get("/api/categories")
